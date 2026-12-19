@@ -22,6 +22,8 @@ make up
 | 旧 worker 恢复后还能写吗？ | [领取、栅栏校验与原子发布](backend/workflow/service.py) |
 | 审批中断与失败重试如何恢复？ | [LangGraph 状态图](backend/workflow/graph.py) · [任务与副作用账本](backend/workflow/models.py) |
 | 模型能调用哪些工具？ | [调用约束](backend/workflow/gateway.py) · [租户配额](backend/workflow/quota.py) · [MCP 沙箱](backend/workflow/sandbox.py) |
+| 租约、重试与配额参数在哪里？ | [运行时配置](backend/control/settings.py) · [Redis 原子限额](backend/workflow/quota.py) |
+| AWS 基础设施如何组织？ | [Terraform](infra/terraform/main.tf) · [Helm workloads](infra/k8s/templates/workloads.yaml) · [发布工作流](.github/workflows/delivery.yml) |
 | 前后端如何对齐？ | [Django API](backend/workflow/api.py) · [OpenAPI 类型](frontend/src/contract.d.ts) · [React 控制台](frontend/src/main.tsx) |
 
 ## 验证
@@ -34,5 +36,7 @@ bash scripts/integration.sh       # 需要 initdb、pg_ctl、redis-server；仅�
 ```
 
 [治理回归](backend/tests/test_governance.py)覆盖过期拒写、失联接管、中断续跑、重复执行、越权调用和参数畸形。[集成测试](backend/tests/test_boundaries.py)补充跨租户访问、并发审批和 Redis 原子限额。默认 SQLite 路径跳过依赖 PostgreSQL、Redis 的测试。
+
+生产环境 EKS、Aurora、ElastiCache 由 Terraform 定义；本地与 CI 运行真实 PostgreSQL/Redis 集成测试，但不声称已部署 AWS 或运行真实模型。
 
 [运行与安全边界](docs/runtime.md) · [AWS 部署](docs/deploy.md) · [GitHub Actions](.github/workflows/delivery.yml)

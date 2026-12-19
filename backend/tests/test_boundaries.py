@@ -89,6 +89,25 @@ def test_redis_quota_is_atomic(settings):
         assert sum(pool.map(consume, range(24))) == 5
 
 
+def test_redis_quota_rolls_over_using_server_clock(settings):
+    if not settings.REDIS_URL:
+        pytest.skip("Requires an isolated Redis instance")
+    settings.TOOL_LIMIT = 1
+    namespace = uuid4().hex
+    conn = quota.client(settings.REDIS_URL)
+    key = f"relay:tool:v2:{namespace}"
+    previous = conn.time()[0] // 60 - 1
+    conn.hset(key, mapping={"window": previous, "calls": 100})
+    try:
+        # A stale bucket resets at the Redis server clock boundary.
+        quota.consume(namespace)
+        with pytest.raises(Denied, match="quota_exceeded"):
+            quota.consume(namespace)
+        assert conn.ttl(key) > 0
+    finally:
+        conn.delete(key)
+
+
 def test_quota_outage_fails_closed(settings, monkeypatch):
     settings.REDIS_URL = "redis://localhost"
     monkeypatch.setattr(quota, "client", Mock(side_effect=redis.ConnectionError()))
