@@ -1,0 +1,10 @@
+{
+  "name": "limits",
+  "files": [
+    {
+      "path": "bounds.js",
+      "content": "function calculate(value) {\n  return value;\n}\n",
+      "cases": [[-5, 0], [0, 0], [42, 42], [100, 100], [101, 100]]
+    }
+  ]
+}

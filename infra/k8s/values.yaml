@@ -1,0 +1,8 @@
+image: relay:local
+host: relay.invalid
+runtimeSecret: relay-runtime
+replicas: 2
+ingress:
+  enabled: false
+  class: nginx
+  tlsSecret: relay-tls

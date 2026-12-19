@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: relay-worker
+automountServiceAccountToken: false
+{{- range $role := list "web" "worker" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: relay-{{ $role }}
+spec:
+  replicas: {{ $.Values.replicas }}
+  selector:
+    matchLabels: { app: relay-{{ $role }} }
+  template:
+    metadata:
+      labels: { app: relay-{{ $role }} }
+    spec:
+      {{- if eq $role "worker" }}
+      serviceAccountName: relay-worker
+      {{- end }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+      containers:
+        - name: {{ $role }}
+          {{- include "relay.runtime" $ | nindent 10 }}
+          {{- if eq $role "worker" }}
+          command: ["python", "manage.py", "worker", "--concurrency", "2"]
+          {{- else }}
+          ports: [{ name: http, containerPort: 8000 }]
+          readinessProbe:
+            httpGet:
+              path: /health/
+              port: http
+              httpHeaders:
+                - { name: Host, value: {{ $.Values.host | quote }} }
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 15
+          {{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: relay
+spec:
+  selector: { app: relay-web }
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: relay
+spec:
+  ingressClassName: {{ .Values.ingress.class | quote }}
+  tls:
+    - hosts: [{{ .Values.host | quote }}]
+      secretName: {{ .Values.ingress.tlsSecret }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: relay
+                port: { number: 80 }
+{{- end }}
