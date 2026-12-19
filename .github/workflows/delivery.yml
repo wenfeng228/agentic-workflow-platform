@@ -18,6 +18,8 @@ jobs:
         ports: ['6379:6379']
     steps:
       - uses: actions/checkout@v4
+      - name: Check English source
+        run: python3 .github/check_english.py
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - uses: astral-sh/setup-uv@v6

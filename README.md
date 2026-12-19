@@ -1,6 +1,6 @@
 # Relay — Multi-Agent Workflow Platform
 
-English | [简体中文](README.zh-CN.md)
+English | [Chinese (Simplified)](README.zh-CN.md)
 
 Relay coordinates concurrent code changes by multiple agents. Workers can edit separate files in parallel. Database transactions and file-level leases determine who can write to a file, who can take over when a worker becomes unavailable, and whether an approved version can still be published.
 
@@ -13,7 +13,7 @@ make init
 make up
 ```
 
-Open [127.0.0.1:8100](http://127.0.0.1:8100) and click **运行示例** (Run example). Two tasks fix a free-shipping threshold and discount rounding, respectively. Review the diffs, refresh the page, and resume the approval process. After approval, download and extract the ZIP, then run `python verify.py --bundle` in the project’s Python environment (requires quickjs-ng). Rejecting a change preserves the original version. Run `make down` to stop the services while retaining state in `.local/`.
+Open [127.0.0.1:8100](http://127.0.0.1:8100) and click **Run example**. Two tasks fix a free-shipping threshold and discount rounding, respectively. Review the diffs, refresh the page, and resume the approval process. After approval, download and extract the ZIP, then run `python verify.py --bundle` in the project’s Python environment (requires quickjs-ng). Rejecting a change preserves the original version. Run `make down` to stop the services while retaining state in `.local/`.
 
 The demo generates changes using deterministic rules, but runs the actual scheduler, MCP calls, JavaScript tests, and publication transactions. Changes are published to a versioned database workspace, not the host repository. For custom projects, [Bedrock](docs/runtime.md) can be explicitly enabled; provider failures do not silently fall back to rule-based generation.
 

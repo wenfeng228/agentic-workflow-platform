@@ -13,7 +13,7 @@ make init
 make up
 ```
 
-打开 [127.0.0.1:8100](http://127.0.0.1:8100)，点击「运行示例」。两个任务分别修正免运费边界和优惠取整。检查差异，刷新页面后继续审批。批准后下载 ZIP，解压后使用项目 Python 环境运行 `python verify.py --bundle`（需 quickjs-ng）；拒绝则保留原版本。`make down` 停止服务，保留 `.local/` 中的状态。
+打开 [127.0.0.1:8100](http://127.0.0.1:8100)，点击「Run example」。两个任务分别修正免运费边界和优惠取整。检查差异，刷新页面后继续审批。批准后下载 ZIP，解压后使用项目 Python 环境运行 `python verify.py --bundle`（需 quickjs-ng）；拒绝则保留原版本。`make down` 停止服务，保留 `.local/` 中的状态。
 
 示例用固定规则生成修改，实际执行调度、MCP 调用、JavaScript 测试和发布事务。发布目标是数据库中的版本化工作区，不会写入宿主仓库。处理自定义项目时可显式启用 [Bedrock](docs/runtime.md)，不会自动回退到规则模式。
 

@@ -63,6 +63,7 @@ TOOL_LIMIT = int(os.getenv("RELAY_TOOL_LIMIT", "60"))
 LEASE_SECONDS = 90
 MAX_ATTEMPTS = 3
 ROOT_URLCONF = "control.urls"
+LANGUAGE_CODE = "en-us"
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 INSTALLED_APPS = [

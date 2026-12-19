@@ -1,34 +1,35 @@
-# 执行与恢复
+# Execution and recovery
 
 ```text
-React → Django / OpenAPI → Run + Task × N → LangGraph 等待文件完成
-                              ↓ 并发领取                   ↑
-                       规则或 Bedrock → 授权与配额 → MCP 测试 → 写入候选
-                                                          ↓
-                              下载快照 ← 原子发布 ← 人工审批 / 拒绝
+React -> Django / OpenAPI -> Run + Task x N -> LangGraph waits for completion
+                               | concurrent claims                  ^
+                               v                                    |
+                  Rules or Bedrock -> Authorization / quota -> MCP test -> Stage
+                                                                        |
+                                             Download <- Publish <- Human review
 ```
 
-## 一次写入的边界
+## Write boundary
 
-1. `launch` 按工作区内的文件拆分任务，保存基线版本及内容。运行和任务同事务创建，任务表就是持久队列。每个执行器只接收一个文件的目标、源代码和用例。
-2. `claim` 短暂锁定行，递增文件栅栏并发放 90 秒租约。模型推理和测试都在事务外。worker 失联后，同一任务可被重新领取，旧令牌失效。单文件最多领取三次。
-3. 网关只接受 `verify`，路径必须等于已授权文件，命令只能为 `test`。用例来自工作区，不接受模型指定的替代用例。按租户和 Redis 服务端自然分钟原子计数，默认每分钟 60 次，避免 Worker 时钟差异；Redis 故障拒绝调用。开发模式用数据库计数器。
-4. 每次检查经 MCP stdio 进入独立进程，每条用例使用新的 QuickJS 上下文，无宿主函数绑定。单用例 8 MiB、100 ms，整次调用限时 15 秒。仅返回通过数量，不保存原始工具输出或模型对话。源码、目标、候选和用例属于工作区数据，不支持秘密扫描，请勿上传敏感内容。
-5. `stage` 在数据库用版本、栅栏、有效期做条件更新，同事务保存候选和摘要。全部就绪才进入审批。LangGraph 的最新检查点与待处理写入序列化到 `Run`，不依赖常驻进程；`Task` 和 `Effect` 单独记录步骤与已提交写入。
-6. 审批按固定顺序锁定文件，重验发起人、审批人、版本、活跃租约和候选摘要。任一检查失败则整体回滚。发布回执唯一，历史下载使用当次候选而不是工作区最新内容。拒绝无需改写文件。
+1. `launch` splits a workspace into file-level tasks and records the baseline version and content. The run and tasks are created in one transaction. The task table is the durable queue. Each worker receives only one file's goal, source, and test cases.
+2. `claim` briefly locks the row, increments the file's fencing token, and issues a 90-second lease. Inference and tests run outside the transaction. An unavailable worker's task can be claimed again; its old token becomes invalid. A file can be claimed up to three times.
+3. The gateway accepts only `verify`, with the authorized file path and the `test` command. Test cases come from the workspace, never from model-supplied replacements. Redis counts requests atomically per tenant using its server clock and fixed minute windows (default: 60 per minute). Requests fail closed if Redis is unavailable. Development mode uses a database counter.
+4. MCP stdio sends each verification request to a separate process. Each test case runs in a fresh QuickJS context without host function bindings, limited to 8 MiB and 100 ms. The entire MCP call has a 15-second timeout. Only the pass count is returned; raw tool output and model conversation are not retained. Source, goals, candidates, and tests are workspace data. Secret scanning is not supported; do not upload sensitive material.
+5. `stage` conditionally writes the candidate using the baseline version, fencing token, and lease expiration, and stores its digest in the same transaction. The run enters review only after all files are ready. LangGraph's latest checkpoint and pending writes are serialized to `Run`, independent of a long-lived process. `Task` and `Effect` separately track steps and committed writes.
+6. Approval locks files in a consistent order, rechecks requester and reviewer permissions, versions, active leases, and candidate digests, and rolls back everything if any check fails. Publication receipts are unique. Historical downloads use the approved candidate, not the current workspace version. Rejection does not rewrite files.
 
-已确认的写入不重放。若进程在外部响应返回后、记录结果前崩溃，重试可能再次调用模型或只读测试并产生费用；没有跨服务的恰好一次保证。沙箱针对小型纯函数，不为恶意原生代码或任意软件包提供安全隔离。下载包附带与服务端一致的 QuickJS 验证器及用例清单，使用 `python verify.py --bundle` 复核（需 quickjs-ng）。仍请先审阅候选代码。
+Confirmed writes are not replayed. A crash after an external response but before recording it may cause a retry of the model call or read-only test, potentially incurring charges. There is no cross-service exactly-once guarantee. The sandbox targets small pure functions; it does not isolate malicious native code or arbitrary packages. The download includes the same QuickJS verifier and test manifest used by the server. Review the candidate before running `python verify.py --bundle` (requires quickjs-ng).
 
-## 自定义项目
+## Custom projects
 
-默认只启用内置示例。需要真实推理时，在服务端配置 AWS 区域、具有指定模型调用权限的身份、`BEDROCK_MODEL_ID` 和 `RELAY_BEDROCK=enabled`，重启 Web 与 worker。模型需支持 Converse 和指定工具选择。缺少模型配置时拒绝启动，调用失败不切换到示例。前端不收集凭证。
+Only the built-in example is enabled by default. To enable live inference, configure the AWS region, an identity authorized to invoke the selected model, `BEDROCK_MODEL_ID`, and `RELAY_BEDROCK=enabled`; then restart the web and worker processes. The model must support Converse and explicit tool selection. Missing model configuration prevents startup; call failures do not fall back to the example. The frontend does not collect credentials.
 
-「新建运行」中选择项目 JSON，填写目标并确认发送。可用 [示例清单](../examples/rules.json) 和目标「负数归零，超过 100 的值限制为 100」。每个文件实现 `calculate(input)`，测试对为 `[输入, 期望]`。接受 1–8 个平铺的 `.js` 文件，每个最多 8192 字符、1–20 个整数用例。请只提交需要修改的文件。
+Under **New run**, select a project JSON file, enter a goal, and submit. Use the [example manifest](../examples/rules.json) with a goal such as "Clamp values to the range 0–100." Each file implements `calculate(input)`; test pairs are `[input, expected]`. The manifest accepts 1–8 flat `.js` files, up to 8,192 characters and 1–20 integer test cases per file. Submit only the files that need changing.
 
-`GET /api/openapi.json` 提供契约；`make contract` 更新前端类型。会话使用 Django Cookie，写操作要求 CSRF。`POST /api/runs` 接受 `goal` 和 `project`；`POST /api/workspaces/{workspace_id}/runs` 可在同一工作区提交后续目标。两者均需启用真实模型。`POST /api/runs/sample` 始终创建独立的离线工作区。
+`GET /api/openapi.json` provides the contract; `make contract` updates frontend types. Sessions use Django cookies, and writes require CSRF protection. `POST /api/runs` accepts `goal` and `project`; `POST /api/workspaces/{workspace_id}/runs` submits a subsequent goal to the same workspace. Both require live model execution to be enabled. `POST /api/runs/sample` always creates an independent offline workspace.
 
-## 本地排查
+## Local troubleshooting
 
-默认仅监听回环地址并登录本地成员。`PORT=8200 make up` 可换端口；自定义 `RELAY_STATE` 时，初始化、启动和停止需使用同一绝对目录。查看该目录中的 `web.log` 和 `worker.log`。前端由 Django 提供构建产物，更新前端后运行 `make down && make build && make up`。
+By default, the service binds to loopback and signs in a local member. Use `PORT=8200 make up` to change the port. If you set a custom `RELAY_STATE`, use the same absolute directory for initialization, startup, and shutdown. Consult `web.log` and `worker.log` in that directory. Django serves the built frontend; after frontend changes, run `make down && make build && make up`.
 
-`RELAY_STORAGE=services` 使用独立 PostgreSQL 和 Redis，需设置 `PGHOST`、`PGDATABASE`、`PGUSER`、`PGPASSWORD` 和 `REDIS_URL`，此模式不自动登录。集成脚本只在随机临时目录启动测试实例；不要将测试进程连接到业务数据库。
+`RELAY_STORAGE=services` uses separate PostgreSQL and Redis instances. Set `PGHOST`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, and `REDIS_URL`. This mode does not sign in automatically. The integration script starts test services only in a random temporary directory. Never point test processes at a production database.

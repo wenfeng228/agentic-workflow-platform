@@ -47,7 +47,7 @@ CHECKOUT = Project(
         ),
     ],
 )
-GOAL = "满 50 元免运费，九折优惠金额按分四舍五入。"
+GOAL = "Free shipping on orders of $50 or more; round a 10% discount to the nearest cent."
 EDITS = {"shipping.js": ("> 5000", ">= 5000"), "discount.js": ("Math.floor", "Math.round")}
 
 

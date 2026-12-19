@@ -8,11 +8,11 @@ export type Change = Models['Change']
 export type Project = Models['Project']
 
 const errors: Record<string, string> = {
-  version_conflict: '源文件已更新，不能覆盖新版本。请拒绝本次变更。',
-  file_busy: '另一个任务正在处理同一文件，请稍后重试。',
-  permission_denied: '当前成员没有操作权限。',
-  already_decided: '这次运行已结束，请刷新页面。',
-  model_disabled: '服务端未启用模型。',
+  version_conflict: 'The source has changed. Reject this run to avoid overwriting the newer version.',
+  file_busy: 'Another task is editing this file. Try again shortly.',
+  permission_denied: 'You do not have permission for this action.',
+  already_decided: 'This run is complete. Refresh the page.',
+  model_disabled: 'Model execution is disabled on the server.',
 }
 
 export function csrf() {
@@ -27,7 +27,7 @@ async function request<Result>(path: string, payload?: unknown): Promise<Result>
   if (response.status === 401) window.location.assign('/login/')
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    throw new Error(errors[body.detail] ?? (response.status === 422 ? '请检查项目文件格式。' : `请求失败 (${response.status})`))
+    throw new Error(errors[body.detail] ?? (response.status === 422 ? 'Check the project file format.' : `Request failed (${response.status})`))
   }
   return response.json()
 }

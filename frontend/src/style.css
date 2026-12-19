@@ -1,6 +1,7 @@
 :root { font: 14px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1b1c1e; --line: #e5e5e6; --sub: #6a6c70; }
 * { box-sizing: border-box; }
 body, h1, h2, pre { margin: 0; }
+:focus-visible { outline: 2px solid #19754c; outline-offset: 3px; }
 button, input, a { font: inherit; color: inherit; }
 a { text-decoration: none; }
 button, .primary, .new { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 550; border: 1px solid #dbdcdf; background: white; border-radius: 7px; padding: 8px 14px; cursor: pointer; }
@@ -55,7 +56,7 @@ pre b { display: inline-block; width: 44px; text-align: center; font-weight: 500
 .preview { margin-top: 32px; }
 .preview div { padding: 22px 18px; }
 .preview div + div { border-top: 1px solid var(--line); }
-.preview div span { margin-left: auto; }
+.preview div span { margin-left: auto; text-align: right; overflow-wrap: anywhere; }
 details { border-top: 1px solid var(--line); margin-top: 30px; padding: 16px 0; font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
 summary { cursor: pointer; color: #47494d; }
 ol { padding: 0; list-style: none; line-height: 2; }
@@ -74,7 +75,11 @@ li time { margin-right: 14px; }
   .new { width: auto; flex-shrink: 0; }
   main { width: calc(100% - 32px); margin: 28px auto; }
   .actions { gap: 8px; }
-  .actions small { width: 100%; }
+  .actions small { width: 100%; flex-wrap: wrap; }
+  .preview header { flex-wrap: wrap; }
+  .preview div { padding: 16px 12px; }
+  .preview strong { overflow-wrap: anywhere; }
+  .history a { width: 160px; flex-shrink: 0; }
   header { padding: 12px; gap: 6px; }
   pre, header strong { font-size: 12px; }
   pre b { width: 24px; }
