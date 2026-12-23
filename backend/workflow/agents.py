@@ -21,7 +21,7 @@ SCHEMA = {
 
 
 def propose(task):
-    path = task.source.path
+    path = task.path
     if not task.run.model:
         if task.run.workspace.recipe != "checkout" or path not in EDITS:
             raise Denied("unknown_recipe")
@@ -37,7 +37,7 @@ def propose(task):
         "goal": task.run.goal,
         "file": path,
         "source": task.before,
-        "cases": task.source.cases,
+        "cases": task.cases,
         "last_failure": task.reason,
     }
     try:

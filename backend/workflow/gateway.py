@@ -19,7 +19,7 @@ def authorize(task, tool, arguments):
         raise Denied("tool_denied")
     if not validator.is_valid(arguments):
         raise Denied("invalid_arguments")
-    if arguments["path"] != task.source.path or arguments["command"] != "test":
+    if arguments["path"] != task.path or arguments["command"] != "test":
         raise Denied("scope_denied")
     if "\x00" in arguments["source"] or arguments["source"] == task.before:
         raise Denied("invalid_candidate")
@@ -49,9 +49,9 @@ def execute(task, tool, arguments):
     authorize(task, tool, arguments)
     consume(task.run.workspace.tenant_id)
     try:
-        passed = asyncio.run(check(arguments["source"], task.source.cases))
+        passed = asyncio.run(check(arguments["source"], task.cases))
     except Exception:
         raise Denied("sandbox_unavailable") from None
-    if type(passed) is not int or passed != len(task.source.cases):
+    if type(passed) is not int or passed != len(task.cases):
         raise Denied("tests_failed")
     return passed

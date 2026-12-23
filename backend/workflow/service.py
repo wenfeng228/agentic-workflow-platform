@@ -51,7 +51,14 @@ def launch(member, workspace, goal=GOAL, live=False):
     )
     Task.objects.bulk_create(
         [
-            Task(run=run, source=file, base_version=file.version, before=file.content)
+            Task(
+                run=run,
+                source=file,
+                base_version=file.version,
+                before=file.content,
+                path=file.path,
+                cases=file.cases,
+            )
             for file in files
         ]
     )
@@ -87,7 +94,16 @@ def validate_lease(task, token):
 
 def recheck(task):
     permission(task.run.author_id, task.run.workspace)
-    if task.source.version != task.base_version or task.source.content != task.before:
+    check_inputs(task)
+
+
+def check_inputs(task):
+    if (
+        task.source.version != task.base_version
+        or task.source.content != task.before
+        or task.source.path != task.path
+        or task.source.cases != task.cases
+    ):
         raise Denied("version_conflict")
 
 
@@ -160,7 +176,7 @@ def stage(claimed, candidate, passed):
     task = locked(claimed.run_id, claimed.pk)
     validate_lease(task, claimed.token)
     recheck(task)
-    if task.step != Task.Step.TEST or passed != len(task.source.cases):
+    if task.step != Task.Step.TEST or passed != len(task.cases):
         raise Denied("invalid_result")
     released = Source.objects.filter(
         pk=task.source_id, version=task.base_version, fence=claimed.token, expires__gt=Now()
@@ -207,23 +223,27 @@ def decide(run_id, member, approve):
     if run.state != Run.State.REVIEW:
         raise Denied("already_decided")
     tasks = list(run.tasks.select_for_update().order_by("source_id"))
-    sources = {
-        file.pk: file
-        for file in run.workspace.files.select_for_update().annotate(db_time=Now()).order_by("pk")
-    }
-    reviewer = permission(member.pk, run.workspace, review=True)
     decision = Run.State.PUBLISHED if approve else Run.State.REJECTED
+    if approve:
+        sources = {
+            file.pk: file
+            for file in run.workspace.files.select_for_update()
+            .annotate(db_time=Now())
+            .order_by("pk")
+        }
+    reviewer = permission(member.pk, run.workspace, review=True)
     if approve:
         if not tasks or set(sources) != {task.source_id for task in tasks}:
             raise Denied("version_conflict")
+        permission(run.author_id, run.workspace)
+        staged = dict(run.effects.values_list("key", "digest"))
         for task in tasks:
-            task.run, task.source = run, sources[task.source_id]
-            recheck(task)
+            task.source = sources[task.source_id]
+            check_inputs(task)
             if (
                 task.step != Task.Step.READY
-                or not run.effects.filter(
-                    key=f"stage:{task.pk}", digest=digest(task.candidate)
-                ).exists()
+                or task.passed != len(task.cases)
+                or staged.get(f"stage:{task.pk}") != digest(task.candidate)
             ):
                 raise Denied("invalid_result")
             if task.source.expires and task.source.expires > task.source.db_time:
@@ -232,11 +252,11 @@ def decide(run_id, member, approve):
             task.source.version += 1
             task.source.content = task.candidate
             task.source.expires = None
-            task.source.save(update_fields=["fence", "version", "content", "expires"])
+        Source.objects.bulk_update(sources.values(), ["fence", "version", "content", "expires"])
     advance(run, decision)
     if run.state != decision:
         raise Denied("invalid_transition")
-    manifest = [[task.source.path, task.base_version, digest(task.candidate)] for task in tasks]
+    manifest = [[task.path, task.base_version, digest(task.candidate)] for task in tasks]
     Effect.objects.create(
         run=run, key=decision, digest=digest(json.dumps(manifest)), actor=reviewer
     )

@@ -62,6 +62,8 @@ class Task(models.Model):
 
     run = models.ForeignKey(Run, related_name="tasks", on_delete=models.CASCADE)
     source = models.ForeignKey(Source, on_delete=models.PROTECT)
+    path = models.CharField(max_length=100)
+    cases = models.JSONField()
     base_version = models.PositiveBigIntegerField()
     before = models.TextField()
     candidate = models.TextField(blank=True)

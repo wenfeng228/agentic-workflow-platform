@@ -145,19 +145,19 @@ def follow_up(request, workspace_id: int, payload: FollowUp):
 def detail(request, run_id: UUID):
     run = get_object_or_404(runs(member(request)), pk=run_id)
     changes = []
-    for task in run.tasks.select_related("source").order_by("pk"):
+    for task in run.tasks.order_by("pk"):
         diff = list(
             unified_diff(task.before.splitlines(), task.candidate.splitlines(), lineterm="")
         )[2:]
         changes.append(
             Change(
-                path=task.source.path,
+                path=task.path,
                 step=task.step,
                 attempt=task.attempts,
                 fence=task.token,
                 version=task.base_version,
                 passed=task.passed,
-                total=len(task.source.cases),
+                total=len(task.cases),
                 reason=task.reason,
                 diff=diff if task.candidate else [],
             )
@@ -165,11 +165,11 @@ def detail(request, run_id: UUID):
     events = [
         Activity(
             code=event.code,
-            path=event.task.source.path if event.task else "",
+            path=event.task.path if event.task else "",
             created=event.created,
             attempt=event.attempt,
         )
-        for event in run.events.select_related("task__source").order_by("id")
+        for event in run.events.select_related("task").order_by("id")
     ]
     receipt = run.effects.filter(key=Run.State.PUBLISHED).values_list("digest", flat=True).first()
     return Detail(**summary(run).model_dump(), changes=changes, events=events, receipt=receipt)
@@ -188,10 +188,10 @@ def archive(request, run_id: UUID):
     output = io.BytesIO()
     manifest = {}
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for task in run.tasks.select_related("source").order_by("pk"):
-            path = task.source.path
+        for task in run.tasks.order_by("pk"):
+            path = task.path
             bundle.writestr(path, task.candidate)
-            manifest[path] = task.source.cases
+            manifest[path] = task.cases
         bundle.writestr("cases.json", json.dumps(manifest, indent=2) + "\n")
         bundle.writestr("verify.py", Path(__file__).with_name("sandbox.py").read_bytes())
     output.seek(0)
