@@ -18,6 +18,8 @@ test('review survives refresh and publishes runnable sources', async ({ page }, 
   await expect(page.getByText(/Math.round/)).toBeVisible()
   await expect(page.getByText(/>= 5000/)).toBeVisible()
   await expect(page.getByText('Download source')).toHaveCount(0)
+  await page.getByText('Test cases for shipping.js').click()
+  await expect(page.getByRole('row').filter({ hasText: '5000' }).getByRole('cell')).toHaveText(['5000', '0'])
   await page.screenshot({ path: info.outputPath('review.png') })
   await page.getByRole('button', { name: 'Approve and publish' }).click()
   const download = page.waitForEvent('download')
@@ -27,7 +29,12 @@ test('review survives refresh and publishes runnable sources', async ({ page }, 
   execFileSync('unzip', ['-q', path, '-d', target])
   expect(execFileSync('../backend/.venv/bin/python', [join(target, 'verify.py'), '--bundle'], { encoding: 'utf8' })).toContain('All cases passed')
   await page.getByText('Run details').click()
-  await expect(page.getByText(/Publication SHA-256/)).toBeVisible()
+  const receipt = await page.getByText(/Publication SHA-256/).locator('code').innerText()
+  expect(receipt).toMatch(/^[a-f0-9]{64}$/)
+  const checked = execFileSync('../backend/.venv/bin/python', [
+    '../backend/workflow/sandbox.py', '--check', target, receipt,
+  ], { encoding: 'utf8' })
+  expect(checked).toContain('Receipt matched')
 })
 
 test('reject leaves no archive on mobile', async ({ page }) => {

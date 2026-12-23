@@ -51,7 +51,13 @@ def test_tenant_scope_and_archive(run, client, owner, django_user_model, monkeyp
     run.workspace.files.update(content="later revision")
     response = client.get(url + "/archive")
     with zipfile.ZipFile(io.BytesIO(b"".join(response.streaming_content))) as bundle:
-        assert set(bundle.namelist()) == {"cases.json", "verify.py", "shipping.js", "discount.js"}
+        assert set(bundle.namelist()) == {
+            "cases.json",
+            "versions.json",
+            "verify.py",
+            "shipping.js",
+            "discount.js",
+        }
         assert b">= 5000" in bundle.read("shipping.js")
 
 

@@ -1,5 +1,6 @@
 """Bounded, host-free verification for MCP and exported projects."""
 
+import hashlib
 import json
 import re
 import sys
@@ -26,11 +27,19 @@ def verify(source: str, cases: list[list[int]]) -> int:
     return passed
 
 
-def verify_bundle(directory: Path) -> None:
+def receipt(files) -> str:
+    """Hash the logical release, independent of ZIP order, timestamps and compression."""
+    manifest = sorted(files, key=lambda entry: entry[0])
+    data = json.dumps(manifest, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def verify_bundle(directory: Path, expected: str | None = None) -> None:
     """Run the exported test manifest without granting JavaScript host access."""
     manifest = json.loads((directory / "cases.json").read_text())
     if not isinstance(manifest, dict) or not 1 <= len(manifest) <= 8:
         raise ValueError("Invalid cases manifest")
+    sources = {}
     for path, cases in manifest.items():
         if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,60}\.js", path):
             raise ValueError("Invalid source path")
@@ -45,8 +54,23 @@ def verify_bundle(directory: Path) -> None:
             )
         ):
             raise ValueError("Invalid test cases")
-        source = (directory / path).read_text()
-        if not 1 <= len(source) <= 8192 or verify(source, cases) != len(cases):
+        source = (directory / path).read_bytes().decode("utf-8")
+        if not 1 <= len(source) <= 8192:
+            raise ValueError("Invalid source length")
+        sources[path] = source
+    if expected is not None:
+        versions = json.loads((directory / "versions.json").read_text())
+        if not isinstance(versions, dict) or versions.keys() != sources.keys():
+            raise ValueError("Invalid version manifest")
+        if {p.name for p in directory.glob("*.js")} != sources.keys():
+            raise ValueError("Unexpected source files")
+        actual = receipt((p, versions[p], src, manifest[p]) for p, src in sources.items())
+        if actual != expected:
+            raise SystemExit("Publication receipt mismatch")
+        print("Receipt matched")
+    for path, source in sources.items():
+        cases = manifest[path]
+        if verify(source, cases) != len(cases):
             raise SystemExit(f"{path}: test failed")
     print("All cases passed")
 
@@ -54,6 +78,8 @@ def verify_bundle(directory: Path) -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["--bundle"]:
         verify_bundle(Path(__file__).resolve().parent)
+    elif len(sys.argv) == 4 and sys.argv[1] == "--check":
+        verify_bundle(Path(sys.argv[2]), sys.argv[3])
     elif not sys.argv[1:]:
         from mcp.server.fastmcp import FastMCP
 

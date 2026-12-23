@@ -145,6 +145,8 @@ export interface components {
         Change: {
             /** Attempt */
             attempt: number;
+            /** Cases */
+            cases: number[][];
             /** Diff */
             diff: string[];
             /** Fence */

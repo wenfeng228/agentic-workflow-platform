@@ -42,3 +42,31 @@ def test_export_and_review_survive_workspace_edits(reviewed, owner, client):
     with zipfile.ZipFile(io.BytesIO(b"".join(response.streaming_content))) as bundle:
         assert json.loads(bundle.read("cases.json"))[original.path] == original.cases
         assert original.path in bundle.namelist()
+
+
+def test_receipt_covers_case_order_versions_and_source_bytes(reviewed, owner, client, tmp_path):
+    from workflow.sandbox import verify_bundle
+
+    service.decide(reviewed.pk, owner, True)
+    client.force_login(owner.user)
+    url = f"/api/runs/{reviewed.pk}"
+    expected = client.get(url).json()["receipt"]
+    response = client.get(url + "/archive")
+    with zipfile.ZipFile(io.BytesIO(b"".join(response.streaming_content))) as archive:
+        archive.extractall(tmp_path)
+    verify_bundle(tmp_path, expected)
+    for name in ("shipping.js", "versions.json", "cases.json"):
+        path = tmp_path / name
+        original = path.read_bytes()
+        if name == "shipping.js":
+            path.write_bytes(original + b"\n")
+        else:
+            data = json.loads(original)
+            if name == "cases.json":
+                data["shipping.js"].reverse()
+            else:
+                data["shipping.js"] += 1
+            path.write_text(json.dumps(data))
+        with pytest.raises(SystemExit, match="receipt mismatch"):
+            verify_bundle(tmp_path, expected)
+        path.write_bytes(original)

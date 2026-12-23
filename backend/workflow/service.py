@@ -1,5 +1,4 @@
 import hashlib
-import json
 from datetime import timedelta
 
 from django.conf import settings
@@ -12,6 +11,7 @@ from .errors import Denied
 from .graph import advance
 from .models import Effect, Event, Member, Run, Source, Task
 from .projects import GOAL
+from .sandbox import receipt
 
 ACTIVE = (Task.Step.GENERATE, Task.Step.TEST)
 RETRYABLE = {"tests_failed", "invalid_response", "sandbox_unavailable", "provider_error"}
@@ -256,9 +256,7 @@ def decide(run_id, member, approve):
     advance(run, decision)
     if run.state != decision:
         raise Denied("invalid_transition")
-    manifest = [[task.path, task.base_version, digest(task.candidate)] for task in tasks]
-    Effect.objects.create(
-        run=run, key=decision, digest=digest(json.dumps(manifest)), actor=reviewer
-    )
+    manifest = ((task.path, task.base_version, task.candidate, task.cases) for task in tasks)
+    Effect.objects.create(run=run, key=decision, digest=receipt(manifest), actor=reviewer)
     record(run, decision)
     return run

@@ -49,6 +49,7 @@ class Change(Schema):
     version: int
     passed: int
     total: int
+    cases: list[list[int]]
     reason: str
     diff: list[str]
 
@@ -158,6 +159,7 @@ def detail(request, run_id: UUID):
                 version=task.base_version,
                 passed=task.passed,
                 total=len(task.cases),
+                cases=task.cases,
                 reason=task.reason,
                 diff=diff if task.candidate else [],
             )
@@ -187,11 +189,14 @@ def archive(request, run_id: UUID):
     run = get_object_or_404(runs(member(request)), pk=run_id, state=Run.State.PUBLISHED)
     output = io.BytesIO()
     manifest = {}
+    versions = {}
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as bundle:
         for task in run.tasks.order_by("pk"):
             path = task.path
             bundle.writestr(path, task.candidate)
             manifest[path] = task.cases
+            versions[path] = task.base_version
+        bundle.writestr("versions.json", json.dumps(versions, indent=2) + "\n")
         bundle.writestr("cases.json", json.dumps(manifest, indent=2) + "\n")
         bundle.writestr("verify.py", Path(__file__).with_name("sandbox.py").read_bytes())
     output.seek(0)

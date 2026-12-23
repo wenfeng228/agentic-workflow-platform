@@ -29,6 +29,15 @@ function FileDiff({ file }: { file: Change }) {
       <span key={index} className={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : ''}>
         <b>{line[0]}</b>{line.slice(1)}{'\n'}
       </span>)}</pre> : <p className="waiting">{file.reason || labels[file.step]}</p>}
+    <details className="cases">
+      <summary>Test cases for {file.path}</summary>
+      <table>
+        <thead><tr><th>Input</th><th>Expected</th></tr></thead>
+        <tbody>{file.cases.map(([input, expected], index) =>
+          <tr key={index}><td>{input}</td><td>{expected}</td></tr>
+        )}</tbody>
+      </table>
+    </details>
   </article>
 }
 
@@ -36,7 +45,7 @@ function Audit({ run }: { run: Run }) {
   return <details><summary>Run details</summary>
     <p>Run ID: {run.id}</p>
     {run.changes.map(file => <p key={file.path}>{file.path} · Base v{file.version} · Attempt {file.attempt} · Fence {file.fence}</p>)}
-    {run.receipt && <p>Publication SHA-256: {run.receipt}</p>}
+    {run.receipt && <p>Publication SHA-256: <code>{run.receipt}</code></p>}
     <ol>{run.events.map((event, index) => <li key={index}><time>{time(event.created)}</time> {labels[event.code] ?? event.code} · {event.path}</li>)}</ol>
   </details>
 }
@@ -111,13 +120,18 @@ function App() {
   useEffect(() => {
     let stopped = false
     let timer: number
-    async function load() {
+    async function load(poll = false) {
       try {
-        const [account, current] = await Promise.all([api.session(), id ? api.detail(id) : undefined])
+        const [account, current] = await Promise.all([poll ? undefined : api.session(), id ? api.detail(id) : undefined])
         if (stopped) return
-        setSession(account)
+        if (account) setSession(account)
         setRun(current)
-        if (current?.state === 'running') timer = window.setTimeout(load, 850)
+        if (current?.state === 'running') {
+          timer = window.setTimeout(() => void load(true), 1000)
+        } else if (poll) {
+          const updated = await api.session()
+          if (!stopped) setSession(updated)
+        }
       } catch (cause) { if (!stopped) setError(problem(cause)) }
     }
     void load()

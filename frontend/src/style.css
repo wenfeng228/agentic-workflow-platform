@@ -85,3 +85,6 @@ li time { margin-right: 14px; }
   pre b { width: 24px; }
   .actions .muted { display: none; }
 }
+.cases { margin: 0; padding: 12px 16px; }
+.cases table { border-collapse: collapse; width: 100%; margin-top: 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.cases th, .cases td { padding: 4px 10px; border-top: 1px solid var(--line); }
