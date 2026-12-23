@@ -17,6 +17,16 @@ Open [127.0.0.1:8100](http://127.0.0.1:8100) and click **Run example**. Two task
 
 The demo generates changes using deterministic rules, but runs the actual scheduler, MCP calls, JavaScript tests, and publication transactions. Changes are published to a versioned database workspace, not the host repository. For custom projects, [Bedrock](docs/runtime.md) can be explicitly enabled; provider failures do not silently fall back to rule-based generation.
 
+## A release you can check
+
+Expand the test cases. At 5,000 cents shipping should be free. At 15 cents a 10% discount should round to 2 cents. Approve, copy the publication hash from **Run details** into `RECEIPT`, and extract the ZIP into an empty `release` directory. From a trusted checkout run
+
+```sh
+backend/.venv/bin/python backend/workflow/sandbox.py --check ./release "$RECEIPT"
+```
+
+Append a newline to the downloaded JavaScript and repeat. All example outputs would still be correct, but the receipt check fails. [Regression tests](backend/tests/test_snapshots.py) also cover changes to case order and baseline versions. See [the sequence diagram and migration notes](docs/runtime.md).
+
 ## Code map
 
 | Engineering concern | Implementation |

@@ -17,6 +17,16 @@ make up
 
 示例用固定规则生成修改，实际执行调度、MCP 调用、JavaScript 测试和发布事务。发布目标是数据库中的版本化工作区，不会写入宿主仓库。处理自定义项目时可显式启用 [Bedrock](docs/runtime.md)，不会自动回退到规则模式。
 
+## 复验一次发布
+
+在控制台展开文件下的测试表。订单金额为 5,000 美分时运费应为 0，15 美分的订单优惠应为 2 美分。批准后，复制 Run details 中的 SHA-256 到环境变量 `RECEIPT`，将压缩包解压到空目录 `release`。从可信的项目根目录运行下面的命令。
+
+```sh
+backend/.venv/bin/python backend/workflow/sandbox.py --check ./release "$RECEIPT"
+```
+
+工具先比对路径、基线版本、源码和有序用例，再执行测试。只给源码追加一个换行，原用例依然能通过，发布摘要却会失配。[回归用例](backend/tests/test_snapshots.py)覆盖这两种结果的区别。旧版数据的迁移限制见[运行说明](docs/runtime.md#checking-an-export)。
+
 ## 源码入口
 
 | 问题 | 实现 |
