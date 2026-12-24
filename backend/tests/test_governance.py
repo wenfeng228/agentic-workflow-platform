@@ -173,3 +173,19 @@ def test_tool_results_are_not_raw_audit_logs(run, monkeypatch):
     service.work_once()
     assert run.events.filter(code="sandbox_unavailable").exists()
     assert "private tool output" not in str(list(run.events.values()))
+
+
+@pytest.mark.parametrize("reclaimed", [False, True])
+def test_abort_releases_only_its_own_sibling_leases(
+    run, reclaimed, django_capture_on_commit_callbacks
+):
+    first, sibling = service.claim(), service.claim()
+    with django_capture_on_commit_callbacks(execute=True):
+        service.fail(first, "permission_denied")
+        if reclaimed:
+            sibling.source.fence += 1
+            sibling.source.save(update_fields=["fence"])
+    sibling.source.refresh_from_db()
+    assert (sibling.source.expires is not None) == reclaimed
+    with pytest.raises(Denied, match="stale_lease"):
+        service.start_test(sibling)

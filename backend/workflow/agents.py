@@ -22,6 +22,8 @@ SCHEMA = {
 
 def propose(task):
     path = task.path
+    if task.proposal:
+        return "verify", {"path": path, "command": "test", "source": task.proposal}
     if not task.run.model:
         if task.run.workspace.recipe != "checkout" or path not in EDITS:
             raise Denied("unknown_recipe")
@@ -40,6 +42,8 @@ def propose(task):
         "cases": task.cases,
         "last_failure": task.reason,
     }
+    if task.reason == "tests_failed" and task.passed < len(task.cases):
+        context["first_failed_case"] = task.cases[task.passed]
     try:
         client = boto3.client(
             "bedrock-runtime",

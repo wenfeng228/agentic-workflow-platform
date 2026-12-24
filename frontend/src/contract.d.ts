@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review */
+        post: operations["workflow_api_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/sample": {
         parameters: {
             query?: never;
@@ -83,6 +100,23 @@ export interface paths {
         put?: never;
         /** Decision */
         post: operations["workflow_api_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Patch */
+        get: operations["workflow_api_download_patch"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -171,6 +205,8 @@ export interface components {
         };
         /** Detail */
         Detail: {
+            /** Base Commit */
+            base_commit: string;
             /** Changes */
             changes: components["schemas"]["Change"][];
             /**
@@ -240,8 +276,22 @@ export interface components {
             /** Tenant */
             tenant: string;
         };
+        /** Submission */
+        Submission: {
+            /** Base Commit */
+            base_commit: string;
+            /** Goal */
+            goal: string;
+            project: components["schemas"]["Project"];
+            /** Proposals */
+            proposals: {
+                [key: string]: string;
+            };
+        };
         /** Summary */
         Summary: {
+            /** Base Commit */
+            base_commit: string;
             /**
              * Created
              * Format: date-time
@@ -282,6 +332,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Request"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+        };
+    };
+    workflow_api_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Submission"];
             };
         };
         responses: {
@@ -381,6 +455,26 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Summary"];
                 };
+            };
+        };
+    };
+    workflow_api_download_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

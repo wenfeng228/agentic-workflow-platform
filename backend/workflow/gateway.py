@@ -52,6 +52,8 @@ def execute(task, tool, arguments):
         passed = asyncio.run(check(arguments["source"], task.cases))
     except Exception:
         raise Denied("sandbox_unavailable") from None
-    if type(passed) is not int or passed != len(task.cases):
-        raise Denied("tests_failed")
+    if type(passed) is not int or not 0 <= passed <= len(task.cases):
+        raise Denied("sandbox_unavailable")
+    if passed < len(task.cases):
+        raise Denied("tests_failed", passed=passed)
     return passed

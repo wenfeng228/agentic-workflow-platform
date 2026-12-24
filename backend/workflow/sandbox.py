@@ -10,7 +10,7 @@ import quickjs
 
 
 def verify(source: str, cases: list[list[int]]) -> int:
-    """Count passing integer examples in fresh, host-free JS contexts."""
+    """Count consecutive passing examples in fresh, host-free JS contexts."""
     passed = 0
     for argument, expected in cases:
         runtime = quickjs.Context()
@@ -22,8 +22,9 @@ def verify(source: str, cases: list[list[int]]) -> int:
             actual = runtime.eval(f"calculate({argument})")
         except quickjs.JSException:
             return passed
-        if type(actual) in (int, float) and actual == expected:
-            passed += 1
+        if type(actual) not in (int, float) or actual != expected:
+            return passed
+        passed += 1
     return passed
 
 

@@ -2,13 +2,12 @@ import io
 import json
 import zipfile
 from datetime import datetime
-from difflib import unified_diff
 from pathlib import Path
 from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
-from django.http import FileResponse, JsonResponse
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from ninja import NinjaAPI, Schema
 from ninja.security import django_auth
@@ -16,6 +15,7 @@ from pydantic import Field
 
 from .errors import Denied
 from .models import Member, Run, Workspace
+from .patches import patch, review_lines
 from .projects import GOAL, Project, create_workspace
 from .service import decide, launch
 
@@ -28,6 +28,7 @@ class Summary(Schema):
     goal: str
     state: str
     live: bool
+    base_commit: str
     created: datetime
     workspace: int
 
@@ -76,6 +77,11 @@ class Request(Schema):
     project: Project
 
 
+class Submission(Request):
+    base_commit: str = Field(pattern=r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+    proposals: dict[str, str] = Field(min_length=1, max_length=8)
+
+
 class FollowUp(Schema):
     goal: str = Field(min_length=1, max_length=500)
 
@@ -102,6 +108,7 @@ def summary(run):
         goal=run.goal,
         state=run.state,
         live=bool(run.model),
+        base_commit=run.base_commit,
         created=run.created,
         workspace=run.workspace_id,
     )
@@ -127,6 +134,24 @@ def sample(request):
     return summary(launch(owner, create_workspace(owner.tenant), GOAL))
 
 
+@api.post("/runs/review", response=Summary)
+@transaction.atomic
+def review(request, payload: Submission):
+    owner = member(request)
+    if any(not 1 <= len(source) <= 8192 for source in payload.proposals.values()):
+        raise Denied("invalid_candidate")
+    workspace = create_workspace(owner.tenant, payload.project)
+    return summary(
+        launch(
+            owner,
+            workspace,
+            payload.goal,
+            proposals=payload.proposals,
+            base_commit=payload.base_commit,
+        )
+    )
+
+
 @api.post("/runs", response=Summary)
 @transaction.atomic
 def submit(request, payload: Request):
@@ -147,9 +172,6 @@ def detail(request, run_id: UUID):
     run = get_object_or_404(runs(member(request)), pk=run_id)
     changes = []
     for task in run.tasks.order_by("pk"):
-        diff = list(
-            unified_diff(task.before.splitlines(), task.candidate.splitlines(), lineterm="")
-        )[2:]
         changes.append(
             Change(
                 path=task.path,
@@ -161,7 +183,7 @@ def detail(request, run_id: UUID):
                 total=len(task.cases),
                 cases=task.cases,
                 reason=task.reason,
-                diff=diff if task.candidate else [],
+                diff=review_lines(task.path, task.before, task.candidate or task.proposal),
             )
         )
     events = [
@@ -182,6 +204,18 @@ def decision(request, run_id: UUID, payload: Decision):
     owner = member(request)
     get_object_or_404(runs(owner), pk=run_id)
     return summary(decide(run_id, owner, payload.approve))
+
+
+@api.get("/runs/{run_id}/patch", response=None)
+def download_patch(request, run_id: UUID):
+    run = get_object_or_404(runs(member(request)), pk=run_id, state=Run.State.PUBLISHED)
+    tasks = run.tasks.order_by("path")
+    content = "".join(
+        line for task in tasks for line in patch(task.path, task.before, task.candidate)
+    )
+    response = HttpResponse(content, content_type="text/x-patch; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="relay-{run.pk}.patch"'
+    return response
 
 
 @api.get("/runs/{run_id}/archive", response=None)

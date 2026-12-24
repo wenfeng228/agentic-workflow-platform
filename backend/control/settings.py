@@ -87,4 +87,4 @@ TEMPLATES = [
     {"BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [DIST], "APP_DIRS": True}
 ]
 LOGIN_REDIRECT_URL = "/"
-DATA_UPLOAD_MAX_MEMORY_SIZE = 128 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024

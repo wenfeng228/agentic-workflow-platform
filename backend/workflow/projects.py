@@ -12,6 +12,10 @@ class FileSpec(BaseModel):
 
     @model_validator(mode="after")
     def check_cases(self):
+        if "\x00" in self.content:
+            raise ValueError("Invalid source")
+        if len({pair[0] for pair in self.cases if pair}) != len(self.cases):
+            raise ValueError("Each input requires one expected result")
         if any(
             len(case) != 2 or any(not -(2**31) <= num < 2**31 for num in case)
             for case in self.cases
@@ -27,6 +31,8 @@ class Project(BaseModel):
 
     @model_validator(mode="after")
     def unique_paths(self):
+        if not self.name.strip() or "\x00" in self.name:
+            raise ValueError("Invalid project name")
         if len({file.path.lower() for file in self.files}) != len(self.files):
             raise ValueError("Duplicate file name")
         return self

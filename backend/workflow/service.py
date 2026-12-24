@@ -37,17 +37,28 @@ def permission(member_id, workspace, *, review=False):
 
 
 @transaction.atomic
-def launch(member, workspace, goal=GOAL, live=False):
+def launch(member, workspace, goal=GOAL, live=False, *, proposals=None, base_commit=""):
     files = list(workspace.files.select_for_update().order_by("pk"))
     permission(member.pk, workspace)
-    if not files or not goal.strip():
+    if not files or not goal.strip() or "\x00" in goal:
         raise Denied("missing_input")
     if live and not settings.MODEL:
         raise Denied("model_disabled")
-    if not live and (workspace.recipe != "checkout" or goal != GOAL):
+    if proposals is not None:
+        if live or set(proposals) != {file.path for file in files}:
+            raise Denied("proposal_mismatch")
+        for file in files:
+            candidate = proposals[file.path]
+            if candidate == file.content or "\x00" in candidate:
+                raise Denied("invalid_candidate")
+    elif not live and (workspace.recipe != "checkout" or goal != GOAL):
         raise Denied("unknown_recipe")
     run = Run.objects.create(
-        workspace=workspace, author=member, goal=goal, model=settings.MODEL if live else ""
+        workspace=workspace,
+        author=member,
+        goal=goal,
+        base_commit=base_commit,
+        model=settings.MODEL if live else "",
     )
     Task.objects.bulk_create(
         [
@@ -56,6 +67,7 @@ def launch(member, workspace, goal=GOAL, live=False):
                 source=file,
                 base_version=file.version,
                 before=file.content,
+                proposal=proposals[file.path] if proposals else "",
                 path=file.path,
                 cases=file.cases,
             )
@@ -107,17 +119,31 @@ def check_inputs(task):
         raise Denied("version_conflict")
 
 
-def fail(task, code):
+def fail(task, code, *, passed=0):
     if task.source.fence == task.token:
         task.source.expires = None
         task.source.save(update_fields=["expires"])
-    advance(task.run, {"retryable": code in RETRYABLE, "attempt": task.attempts})
+    # An immutable submission will fail the same examples on every retry.
+    retryable = code in RETRYABLE and not (task.proposal and code == "tests_failed")
+    advance(task.run, {"retryable": retryable, "attempt": task.attempts})
     retry = task.run.state == Run.State.RUNNING
     task.step = Task.Step.QUEUED if retry else Task.Step.FAILED
     task.reason = code
-    task.save(update_fields=["step", "reason"])
+    task.passed = passed
+    task.save(update_fields=["step", "reason", "passed"])
     record(task.run, code, task)
     if not retry:
+        # Release siblings after dropping this run's locks. A replacement worker
+        # may already hold a newer fence when the callback runs.
+        leases = Q()
+        for source_id, token in task.run.tasks.filter(step__in=ACTIVE).values_list(
+            "source_id", "token"
+        ):
+            leases |= Q(pk=source_id, fence=token)
+        if leases:
+            transaction.on_commit(
+                lambda: Source.objects.filter(leases).update(expires=None), robust=True
+            )
         task.run.tasks.filter(step__in=[Task.Step.QUEUED, *ACTIVE]).update(
             step=Task.Step.FAILED, reason="run_aborted"
         )
@@ -213,7 +239,7 @@ def work_once():
                 validate_lease(current, task.token)
             except Denied:
                 return True
-            fail(current, error.code)
+            fail(current, error.code, passed=error.passed)
     return True
 
 
