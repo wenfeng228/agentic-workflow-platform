@@ -55,6 +55,17 @@ backend/.venv/bin/python backend/workflow/sandbox.py --check ./release "$RECEIPT
 
 Append a newline to the downloaded JavaScript and repeat. All example outputs would still be correct, but the receipt check fails. [Regression tests](backend/tests/test_snapshots.py) also cover changes to case order and baseline versions. See [the sequence diagram and migration notes](docs/runtime.md).
 
+## Beyond the examples in the prompt
+
+The checkout demo shows four inputs per rule. [A separate test](backend/tests/test_rule_quality.py) evaluates the candidates on amounts excluded from those examples: 198 around the shipping threshold and 997 across different rounding boundaries. Its negative control passes every visible shipping example by hard-coding the answers, then fails on the unseen amounts.
+
+```sh
+cd backend
+.venv/bin/pytest -q -s tests/test_rule_quality.py
+```
+
+This runs the deterministic baseline. To exercise the actual Bedrock Converse API, use an AWS profile and region with access to a tool-capable model, and append `--bedrock-model "$BEDROCK_MODEL_ID"` with a nonempty model ID. That explicit option enables paid calls for this evaluation only (two files, up to three attempts each). It uses the test database and stops before publication. Results for one checkout task cannot estimate general code-generation quality.
+
 ## Code map
 
 | Engineering concern | Implementation |

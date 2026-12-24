@@ -26,3 +26,9 @@ def run(owner):
     from workflow.service import launch
 
     return launch(owner, create_workspace(owner.tenant))
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--bedrock-model", help="Run the checkout evaluation against this paid Bedrock model"
+    )

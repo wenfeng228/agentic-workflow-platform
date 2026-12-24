@@ -55,6 +55,17 @@ backend/.venv/bin/python backend/workflow/sandbox.py --check ./release "$RECEIPT
 
 工具先比对路径、基线版本、源码和有序用例，再执行测试。只给源码追加一个换行，原用例依然能通过，发布摘要却会失配。[回归用例](backend/tests/test_snapshots.py)覆盖这两种结果的区别。旧版数据的迁移限制见[运行说明](docs/runtime.md#checking-an-export)。
 
+## 只记住示例也能全对吗
+
+每份文件只给生成器四个例子。[独立评测](backend/tests/test_rule_quality.py)另取免运费门槛附近的 198 个金额和折扣取整范围内的 997 个金额，排除所有已给出的输入。对照组只记住用例，能通过四条运费测试，却过不了这组检查。
+
+```sh
+cd backend
+.venv/bin/pytest -q -s tests/test_rule_quality.py
+```
+
+默认评测固定规则。配置好 AWS 身份和区域，在命令末尾加上 `--bedrock-model "$BEDROCK_MODEL_ID"` 并提供非空模型 ID，才会调用 Bedrock Converse，可能产生费用。一次评测涉及两个文件，每个文件最多尝试三次。测试使用独立数据库，停在审批前。结果只描述这两个函数在所选输入上的表现。
+
 ## 源码入口
 
 | 问题 | 实现 |
