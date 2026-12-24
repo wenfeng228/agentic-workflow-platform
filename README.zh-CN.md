@@ -1,8 +1,12 @@
-# Relay · 多 Agent 代码工作流
+# Relay · JavaScript 规则变更审核
 
 [English](README.md) | 简体中文
 
-多个执行器可以同时修改不同文件。同一个文件由谁写、失联后谁接手、审批时看到的版本还能不能发布，由数据库事务和文件级租约决定。
+把自己、同事或编程 Agent 的改动交给 Relay。每个文件单独验证，审核人对照差异和测试用例决定是否整组发布。批准后可下载 Git 补丁，或带复验脚本的源码包。
+
+每批处理 1 至 8 个独立的 JavaScript 文件，入口为 `calculate(整数)`。执行器可以并行工作，无需安装目标仓库的依赖。已写好的改动可以离线审核，也可以显式启用 [Amazon Bedrock](docs/runtime.md#custom-projects) 生成候选代码。
+
+![审核运费门槛与折扣取整](docs/review.png)
 
 ## 本地运行
 
@@ -16,6 +20,30 @@ make up
 打开 [127.0.0.1:8100](http://127.0.0.1:8100)，点击「Run example」。两个任务分别修正免运费边界和优惠取整。检查差异，刷新页面后继续审批。批准后下载 ZIP，解压后使用项目 Python 环境运行 `python verify.py --bundle`（需 quickjs-ng）；拒绝则保留原版本。`make down` 停止服务，保留 `.local/` 中的状态。
 
 示例用固定规则生成修改，实际执行调度、MCP 调用、JavaScript 测试和发布事务。发布目标是数据库中的版本化工作区，不会写入宿主仓库。处理自定义项目时可显式启用 [Bedrock](docs/runtime.md)，不会自动回退到规则模式。
+
+## 审核自己的 Git 改动
+
+例如要把手续费限制在 50 美分以内。修改 Git 已跟踪的 `fee.js`，在同目录下写好 `cases.json`。只列出有变化的文件，数组中的每一对数分别表示输入和期望值。
+
+```json
+{"fee.js": [[49, 49], [50, 50], [51, 50]]}
+```
+
+```sh
+python /path/to/relay/scripts/pack.py cases.json --goal "Cap fees at 50 cents" > review.json
+```
+
+[打包脚本](scripts/pack.py)读取 HEAD 与工作区里的对应文件，包含未暂存的修改。检查 JSON 中没有敏感信息，再进入 **New run → Review file → Verify changes**。验证失败时页面指出首个失败输入。全数通过后，由审核人决定是否批准。
+
+点击 **Download patch**。在基线提交的另一份干净检出目录中，从仓库根目录运行以下命令。若打包时位于子目录，给两条 apply 命令都加上 `--directory=相对目录`。
+
+```sh
+git apply --check /path/to/relay-ID.patch
+git apply --index /path/to/relay-ID.patch
+git diff --cached
+```
+
+基线提交号由提交人提供，Relay 不连接远程仓库核验。[回归测试](backend/tests/test_git_review.py)从真实提交打包改动，批准后还原文件、应用补丁，再逐字节比对结果。
 
 ## 复验一次发布
 

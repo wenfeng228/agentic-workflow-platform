@@ -1,8 +1,12 @@
-# Relay — Multi-Agent Workflow Platform
+# Relay · Code review for JavaScript rules
 
 English | [Chinese (Simplified)](README.zh-CN.md)
 
-Relay coordinates concurrent code changes by multiple agents. Workers can edit separate files in parallel. Database transactions and file-level leases determine who can write to a file, who can take over when a worker becomes unavailable, and whether an approved version can still be published.
+Review changes from a coding agent, a colleague or your own working tree. Relay tests each rule in isolation, shows the diff alongside the examples and publishes the whole set in one transaction. Download a Git patch or a source archive with a verifier.
+
+The unit of work is deliberately small: one to eight independent files implementing `calculate(integer)`. Workers can run in parallel without installing packages or running a repository's build scripts. A submission works offline. [Amazon Bedrock](docs/runtime.md#custom-projects) can generate changes when enabled.
+
+![Reviewing shipping and rounding changes before publication](docs/review.png)
 
 ## Quick start
 
@@ -15,7 +19,31 @@ make up
 
 Open [127.0.0.1:8100](http://127.0.0.1:8100) and click **Run example**. Two tasks fix a free-shipping threshold and discount rounding, respectively. Review the diffs, refresh the page, and resume the approval process. After approval, download and extract the ZIP, then run `python verify.py --bundle` in the project’s Python environment (requires quickjs-ng). Rejecting a change preserves the original version. Run `make down` to stop the services while retaining state in `.local/`.
 
-The demo generates changes using deterministic rules, but runs the actual scheduler, MCP calls, JavaScript tests, and publication transactions. Changes are published to a versioned database workspace, not the host repository. For custom projects, [Bedrock](docs/runtime.md) can be explicitly enabled; provider failures do not silently fall back to rule-based generation.
+The example uses two fixed edits. The scheduler, MCP calls, JavaScript tests and approval transaction are the same ones used for imported files.
+
+## Review your own changes
+
+In a Git working tree, edit a tracked rule such as `fee.js`. Put the following in `cases.json` beside it. List only files that changed. Each pair is an input and an expected result in cents.
+
+```json
+{"fee.js": [[49, 49], [50, 50], [51, 50]]}
+```
+
+```sh
+python /path/to/relay/scripts/pack.py cases.json --goal "Cap fees at 50 cents" > review.json
+```
+
+[The packer](scripts/pack.py) reads the selected files from HEAD and the working tree, including unstaged edits. It runs locally. Inspect the JSON for sensitive data before upload. Choose **New run → Review file → Verify changes**. On failure Relay shows the first failing input. On success a reviewer can approve the set. Publishing updates Relay's workspace. Your Git checkout is untouched.
+
+Choose **Download patch**. In a clean checkout of the recorded base, from the repository root:
+
+```sh
+git apply --check /path/to/relay-ID.patch
+git apply --index /path/to/relay-ID.patch
+git diff --cached
+```
+
+For a submission packed in a subdirectory, pass `--directory=relative/path` to both apply commands. The base ID is supplied by the submitter. Relay has no access to the remote repository to authenticate it. The [round-trip test](backend/tests/test_git_review.py) packs a real commit, reviews it, restores the file and checks the applied bytes, including CRLF and a missing final newline.
 
 ## A release you can check
 
